@@ -337,8 +337,8 @@ select.input{appearance:none;background-image:linear-gradient(45deg,transparent 
       <label class="check"><input type="checkbox" id="optProvinces" checked> Show province lines</label>
       <label class="check"><input type="checkbox" id="optFront" checked> Highlight front lines</label>
       <label class="check"><input type="checkbox" id="optLabels"> Show castle numbers</label>
-      <label class="check"><input type="checkbox" id="optFlipY" checked> Flip Y axis</label>
-      <div class="hint">API coordinates are atlas blocks, not real geography.</div>
+      <label class="check"><input type="checkbox" id="optFlipY"> Flip Y axis</label>
+      <div class="hint">API coordinates are coarse atlas blocks; layout roughly follows the in-game map.</div>
 
       <details class="src">
         <summary>Data source</summary>
@@ -1465,9 +1465,9 @@ function initUI() {
     el.addEventListener("change", () => { localStorage.setItem("cw." + id, el.checked ? "1" : "0"); renderMap(); });
   }
   const flip = $("#optFlipY");
-  if (localStorage.getItem("cw.optFlipY") != null) flip.checked = localStorage.getItem("cw.optFlipY") === "1";
+  if (localStorage.getItem("cw.optFlipY2") != null) flip.checked = localStorage.getItem("cw.optFlipY2") === "1";
   flip.addEventListener("change", () => {
-    localStorage.setItem("cw.optFlipY", flip.checked ? "1" : "0");
+    localStorage.setItem("cw.optFlipY2", flip.checked ? "1" : "0");
     S.bounds = null; computeBounds(); buildTerritory(); renderMap();
   });
 
