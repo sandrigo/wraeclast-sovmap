@@ -116,7 +116,7 @@ details.src summary{cursor:pointer;color:var(--gold);font-family:var(--title);fo
 .lg-border{width:22px;height:4px;background:repeating-linear-gradient(90deg,#f0d495 0 6px,transparent 6px 9px,#f0d495 9px 11px,transparent 11px 14px);box-shadow:0 0 0 1px #000}
 .lg-front{width:22px;height:0;border-top:2px dashed var(--red)}
 .lg-ring{width:12px;height:12px;border-radius:50%;border:2px solid var(--gold-hi);border-right-color:transparent}
-.lg-size{width:10px;height:10px;border-radius:50%;background:var(--gold-dim);box-shadow:8px 0 0 -1px var(--gold-dim)}
+.lg-size{width:22px;height:5px;background:repeating-linear-gradient(90deg,#f0d495 0 3px,transparent 3px 4.5px);box-shadow:inset -7px 0 0 #120e0a;outline:1px solid #3a2e20}
 .lg-attack{width:12px;height:12px;border-radius:50%;border:2px solid var(--red);box-shadow:0 0 6px var(--red)}
 .lg-moon{width:12px;height:12px;border-radius:50%;background:var(--blood);box-shadow:0 0 8px #ff2d2d}
 .mapmsg{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:40px;pointer-events:none;z-index:1}
@@ -137,6 +137,13 @@ details.src summary{cursor:pointer;color:var(--gold);font-family:var(--title);fo
 .idx{font-family:var(--title);font-weight:700;pointer-events:none;paint-order:stroke;stroke:#000;stroke-width:.08}
 .cell{transition:opacity .3s}
 .cell.dim{opacity:.15}
+.exp{font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:#b48cff;border:1px solid #6b4fa8;border-radius:2px;padding:0 4px;margin-left:4px}
+.landmark{cursor:default}
+.lm-label{font-family:var(--title);font-weight:700;letter-spacing:.18em;text-transform:uppercase;pointer-events:none;paint-order:stroke;stroke:#050403}
+.lm-one{pointer-events:visiblePainted}
+.lm-cluster{pointer-events:visiblePainted;cursor:zoom-in}
+.lm-cluster:hover .lm-disc{stroke-width:2.4}
+.lm-count{font-family:var(--title);font-weight:700;pointer-events:none}
 .realm-name{font-family:var(--title);font-weight:900;letter-spacing:.35em;text-transform:uppercase;pointer-events:none;
   }
 
@@ -337,7 +344,7 @@ select.input{appearance:none;background-image:linear-gradient(45deg,transparent 
       <label class="check"><input type="checkbox" id="optProvinces" checked> Show province lines</label>
       <label class="check"><input type="checkbox" id="optFront" checked> Highlight front lines</label>
       <label class="check"><input type="checkbox" id="optLabels"> Show castle numbers</label>
-      <label class="check"><input type="checkbox" id="optFlipY"> Flip Y axis</label>
+      <label class="check"><input type="checkbox" id="optLandmarks" checked> Show landmarks (Ziggurat, Well of Souls, …) <span class="exp">experimental</span></label>
       <div class="hint">API coordinates are coarse atlas blocks; layout roughly follows the in-game map.</div>
 
       <details class="src">
@@ -371,7 +378,7 @@ select.input{appearance:none;background-image:linear-gradient(45deg,transparent 
       <span><i class="lg-border"></i> Realm border</span>
       <span><i class="lg-front"></i> Front line</span>
       <span><i class="lg-ring"></i> Relative strength</span>
-      <span><i class="lg-size"></i> Size = commanders</span>
+      <span><i class="lg-size"></i> Commanders</span>
       <span><i class="lg-attack"></i> Under attack</span>
       <span><i class="lg-moon"></i> Blood Moon</span>
     </div>
@@ -421,6 +428,7 @@ select.input{appearance:none;background-image:linear-gradient(45deg,transparent 
         <g id="realmNames"></g>
         <g id="edges"></g>
         <g id="castles"></g>
+        <g id="landmarkLabels" pointer-events="none"></g>
       </g>
     </svg>
     <div id="tooltip" class="tooltip" hidden></div>
@@ -941,9 +949,11 @@ async function loadServerExtras() {
 /* ======================================================================
    Map geometry
    ====================================================================== */
-const flipY = () => $("#optFlipY").checked;
-const pos = c => ({ x: c.block_x, y: flipY() ? -c.block_y : c.block_y });
-const radius = c => 0.3 + 0.13 * Math.log10(1 + (c.commanders || 0));
+const pos = c => ({ x: c.block_x, y: c.block_y });   // block_y grows downwards, like the in-game map
+const CASTLE_R = 0.34;      // every castle the same size; commanders show as a meter below it
+const CMD_PIPS = 5;
+/* 0..CMD_PIPS filled pips, log scale against the strongest castle (any commander → at least one pip) */
+const cmdPips = c => { const n = c.commanders || 0; return n ? Math.max(1, Math.round(CMD_PIPS * Math.log10(1 + n) / Math.log10(1 + S.maxCmd))) : 0; };
 const REACH = 2.6;          // how far a castle's land reaches (in blocks)
 const CIRCLE_SEGS = 64;
 
@@ -953,7 +963,11 @@ function computeBounds() {
   const pad = REACH + 0.6;
   const minX = Math.min(...ps.map(p => p.x)) - pad, maxX = Math.max(...ps.map(p => p.x)) + pad;
   const minY = Math.min(...ps.map(p => p.y)) - pad, maxY = Math.max(...ps.map(p => p.y)) + pad;
-  S.bounds = { x: minX, y: minY, w: maxX - minX, h: maxY - minY };
+  // Ziggurat Refuge is the centre of the map for every player: the home view is centred on it
+  // and wide enough to still show every castle.
+  const z = lmPt(LANDMARKS.find(L => L.id === "ziggurat").at);
+  const hw = Math.max(z.x - minX, maxX - z.x), hh = Math.max(z.y - minY, maxY - z.y);
+  S.bounds = { x: z.x - hw, y: z.y - hh, w: 2 * hw, h: 2 * hh };
   S.home = { ...S.bounds };
   S.vb = { ...S.bounds };
   applyVB();
@@ -964,6 +978,7 @@ function computeBounds() {
 function applyVB() {
   const { x, y, w, h } = S.vb;
   $("#map").setAttribute("viewBox", `${x} ${y} ${w} ${h}`);
+  layoutLandmarks();
 }
 
 /*
@@ -1126,7 +1141,123 @@ function factionCenters() {
   return out;
 }
 
+/* ======================================================================
+   Landmarks (experimental): rough, hand-placed orientation aids in block coordinates.
+   Positions are estimates from in-game screenshots.
+   ====================================================================== */
+// Fixed in-game places (identical for all players). Pixel offsets measured over chained in-game screenshots
+// at one zoom level, starting at Valako Manor (#18, block 4,2):
+//   Well of Souls +200/+1450 from Valako · Vaal Ruins −710/+1180 from the Well · Last Bastion +255/+730 from Vaal
+//   Ziggurat −965/−10 from the Bastion · Monastery −120/+570 from the Ziggurat · Monolith −1420/−1030 from the Ziggurat
+//   Withered Willow −1020/−210 from the Monastery · Caer Tarth −1700/+370 from the Willow
+//   castle #75 (block 3,6) ≈ −535/+1800 from Caer Tarth (its territory edge, ~1 screen radius, is visible there).
+// The two castles #18 and #75 give the pixel → block scale (~4595 px/block across, ~1470 px/block down).
+const LANDMARKS = [
+  { id: "ziggurat", name: "Ziggurat Refuge", color: "#f0d495", at: [3.73, 4.28], label: "l", big: true },
+  { id: "abyss", name: "Well of Souls", color: "#5dff8f", at: [4.04, 2.99], label: "r", big: true },
+  { id: "vaal", name: "Vaal Ruins", color: "#e0b24a", at: [3.89, 3.79], label: "r" },
+  { id: "bastion", name: "The Last Bastion", color: "#b9c3d6", at: [3.94, 4.29], label: "r" },
+  { id: "monastery", name: "Monastery", color: "#e8e4dc", at: [3.71, 4.67], label: "b" },
+  { id: "monolith", name: "The Burning Monolith", color: "#ff8a3d", at: [3.43, 3.58], label: "l" },
+  { id: "willow", name: "The Withered Willow", color: "#c9b8ff", at: [3.49, 4.52], label: "l" },
+  { id: "caer", name: "Caer Tarth", color: "#8fd3ff", at: [3.12, 4.78], label: "l" },
+];
+const lmPt = ([x, y]) => pos({ block_x: x, block_y: y });
+
+/* Landmarks are drawn at a fixed size on screen. Ones that would sit closer than LM_MERGE px are merged
+   into a numbered cluster; clicking it zooms in until they separate. Labels are placed so they never
+   overlap a marker or another label; a label that finds no free spot is left out (hover shows the name). */
+const LM_MERGE = 30, LM_FONT = 11, LM_R = { big: 8, small: 5.5, cluster: 11 };
+function pxPerUnit() {
+  const r = $("#map").getBoundingClientRect(), v = S.vb;
+  return v && r.width ? Math.min(r.width / v.w, r.height / v.h) : 0;
+}
+function renderLandmarks() { layoutLandmarks(true); }
+function layoutLandmarks(force) {
+  const root = $("#landmarkLabels");
+  if (!$("#optLandmarks").checked || !S.data.length || !S.vb) { root.replaceChildren(); S.lmK = 0; return; }
+  const k = pxPerUnit(); if (!k) return;
+  if (!force && S.lmK && Math.abs(k / S.lmK - 1) < .01) return;   // pure pan: layout is unchanged
+  S.lmK = k; root.replaceChildren();
+  const u = 1 / k;                                                // one screen pixel in map units
+
+  // single-linkage clustering in screen pixels
+  const items = LANDMARKS.map(L => ({ L, p: lmPt(L.at) })), parent = items.map((_, i) => i);
+  const find = i => parent[i] === i ? i : (parent[i] = find(parent[i]));
+  for (let i = 0; i < items.length; i++) for (let j = i + 1; j < items.length; j++)
+    if (Math.hypot(items[i].p.x - items[j].p.x, items[i].p.y - items[j].p.y) * k < LM_MERGE) parent[find(i)] = find(j);
+  const groups = new Map();
+  items.forEach((it, i) => { const r = find(i); groups.has(r) ? groups.get(r).push(it) : groups.set(r, [it]); });
+
+  const marks = [...groups.values()].map(m => {
+    m.sort((a, b) => (b.L.big | 0) - (a.L.big | 0));
+    const p = m.length === 1 ? m[0].p : { x: m.reduce((s, q) => s + q.p.x, 0) / m.length, y: m.reduce((s, q) => s + q.p.y, 0) / m.length };
+    const R = m.length > 1 ? LM_R.cluster : m[0].L.big ? LM_R.big : LM_R.small;
+    return { m, p, R, X: p.x * k, Y: p.y * k, lead: m[0].L };
+  }).sort((a, b) => b.m.length - a.m.length || (b.lead.big | 0) - (a.lead.big | 0));
+
+  // obstacles in screen px: every marker, then every placed label
+  const boxes = marks.map(o => ({ x0: o.X - o.R - 2, y0: o.Y - o.R - 2, x1: o.X + o.R + 2, y1: o.Y + o.R + 2 }));
+  const hits = b => boxes.some(o => b.x0 < o.x1 && b.x1 > o.x0 && b.y0 < o.y1 && b.y1 > o.y0);
+
+  const lblLayer = svgEl("g"), markLayer = svgEl("g");
+  for (const o of marks) {
+    const { m, p, R, lead } = o, cluster = m.length > 1, c = lead.color;
+    const g = svgEl("g", { class: cluster ? "lm-cluster" : "landmark lm-one", transform: `translate(${p.x} ${p.y}) scale(${u})` });
+    const tip = svgEl("title"); tip.textContent = m.map(q => q.L.name).join(" · ") + (cluster ? "  (click to zoom in)" : "");
+    g.append(tip);
+    g.append(svgEl("circle", { r: R * 1.9, fill: c, opacity: lead.big || cluster ? .16 : .1 }));
+    if (cluster) {
+      g.append(svgEl("circle", { r: R, fill: "#0b0906", stroke: c, "stroke-width": 1.6, class: "lm-disc" }));
+      g.append(svgEl("circle", { r: R + 4, fill: "none", stroke: c, "stroke-width": 1, "stroke-dasharray": "3 2.5", opacity: .8, class: "mine-ring" }));
+      const n = svgEl("text", { y: 4, "text-anchor": "middle", "font-size": 11, fill: c, class: "lm-count" });
+      n.textContent = m.length; g.append(n);
+      g.addEventListener("click", e => { e.stopPropagation(); if (!S.dragMoved) zoomToLandmarks(m.map(q => q.p)); });
+    } else {
+      g.append(svgEl("rect", { x: -R, y: -R, width: 2 * R, height: 2 * R, transform: "rotate(45)", fill: "#0b0906", stroke: c, "stroke-width": 1.6 }));
+      g.append(svgEl("circle", { r: R * .4, fill: c }));
+      if (lead.big) g.append(svgEl("circle", { r: R * 1.55, fill: "none", stroke: c, "stroke-width": 1, "stroke-dasharray": "3 2.5", class: "mine-ring" }));
+    }
+    markLayer.append(g);
+
+    // label: preferred side first, then the others; skip if nothing is free
+    const name = cluster ? `${lead.name} +${m.length - 1}` : lead.name;
+    const w = name.length * LM_FONT * .86, h = LM_FONT + 2, off = R * (cluster ? 1 : 1.45) + 5;
+    const sides = [lead.label || "b", "r", "l", "b", "t"];
+    for (const side of new Set(sides)) {
+      const cx = side === "r" ? o.X + off + w / 2 : side === "l" ? o.X - off - w / 2 : o.X;
+      const cy = side === "b" ? o.Y + off + h / 2 : side === "t" ? o.Y - off - h / 2 : o.Y;
+      const b = { x0: cx - w / 2, y0: cy - h / 2, x1: cx + w / 2, y1: cy + h / 2 };
+      if (hits(b)) continue;
+      boxes.push(b);
+      const t = svgEl("text", { x: cx * u, y: (cy + LM_FONT * .36) * u, "text-anchor": "middle", "font-size": LM_FONT * u,
+        fill: c, "stroke-width": 3 * u, class: "lm-label" });
+      t.textContent = name; lblLayer.append(t);
+      break;
+    }
+  }
+  root.append(lblLayer, markLayer);
+}
+/* zoom so that the given landmark points fill the view with some margin (animated) */
+function zoomToLandmarks(ps) {
+  const v = S.vb, xs = ps.map(p => p.x), ys = ps.map(p => p.y);
+  const bx = Math.min(...xs), by = Math.min(...ys), bw = Math.max(...xs) - bx, bh = Math.max(...ys) - by;
+  const asp = v.h / v.w, w = Math.max(2.5, bw + 1.2, (bh + 1.2) / asp), h = w * asp;
+  animateVB({ x: bx + bw / 2 - w / 2, y: by + bh / 2 - h / 2, w, h });
+}
+function animateVB(to, ms = 350) {
+  const from = { ...S.vb }, t0 = performance.now();
+  const step = now => {
+    const t = Math.min(1, (now - t0) / ms), e = 1 - Math.pow(1 - t, 3);
+    S.vb = { x: from.x + (to.x - from.x) * e, y: from.y + (to.y - from.y) * e, w: from.w + (to.w - from.w) * e, h: from.h + (to.h - from.h) * e };
+    applyVB(); if (t < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+window.addEventListener("resize", () => layoutLandmarks());
+
 function renderMap() {
+  renderLandmarks();
   const edges = $("#edges"), cg = $("#castles");
   edges.replaceChildren(); cg.replaceChildren();
   if (!S.data.length) return;
@@ -1164,14 +1295,14 @@ function renderMap() {
   const labels = $("#optLabels").checked;
   const sorted = S.data.slice().sort((a, b) => (b.commanders || 0) - (a.commanders || 0));
   for (const c of sorted) {
-    const p = pos(c), r = radius(c), col = fColor(c.faction);
+    const p = pos(c), r = CASTLE_R, col = fColor(c.faction);
     const g = svgEl("g", { class: "castle", "data-i": c.index, transform: `translate(${p.x} ${p.y})` });
     if (!visible(c)) g.classList.add("dim");
     if (S.selected === c.index) g.classList.add("sel");
     const body = svgEl("g", { class: "body" });
 
     if (hasFlag(c, "moon")) body.append(svgEl("circle", { r: r + .45, fill: "#9b1c1c", opacity: .6, filter: "url(#blur)" }));
-    if (hasFlag(c, "attack")) body.append(svgEl("circle", { r: r + .32, fill: "none", stroke: "#ff4a32", "stroke-width": .09, class: "attack-ring" }));
+    if (hasFlag(c, "attack")) body.append(svgEl("circle", { r: r + .2, fill: "none", stroke: "#ff4a32", "stroke-width": .09, class: "attack-ring" }));
 
     body.append(svgEl("circle", { r: r + .22, fill: "none", stroke: "#f0d495", "stroke-width": .07, opacity: 0, class: "selring" }));
     const sr = r + .1, circ = 2 * Math.PI * sr, s = Math.max(0, Math.min(1, c.relative_strength || 0));
@@ -1182,12 +1313,20 @@ function renderMap() {
     body.append(svgEl("circle", { r: r * .82, fill: col, opacity: .28 }));
     body.append(svgEl("use", { href: "#keep", x: -r * .62, y: -r * .62, width: r * 1.24, height: r * 1.24, fill: col }));
     g.append(body);
+    // commander meter: a row of pips under the castle
+    const pw = .1, gap = .03, filled = cmdPips(c), x0 = -(CMD_PIPS * pw + (CMD_PIPS - 1) * gap) / 2;
+    const meter = svgEl("g", { class: "meter" });
+    meter.append(svgEl("rect", { x: x0 - .025, y: r + .105, width: CMD_PIPS * pw + (CMD_PIPS - 1) * gap + .05, height: .11, fill: "#050403", opacity: .8 }));
+    for (let i = 0; i < CMD_PIPS; i++)
+      meter.append(svgEl("rect", { x: x0 + i * (pw + gap), y: r + .13, width: pw, height: .06,
+        fill: i < filled ? (filled === CMD_PIPS ? "#fff6dc" : "#f0d495") : "#3a2e20" }));
+    g.append(meter);
     if (isMine(c)) {
-      g.append(svgEl("circle", { r: r + .38, fill: "none", stroke: "#fff6dc", "stroke-width": .06, "stroke-dasharray": ".18 .12", class: "mine-ring" }));
+      g.append(svgEl("circle", { r: r + .3, fill: "none", stroke: "#fff6dc", "stroke-width": .06, "stroke-dasharray": ".18 .12", class: "mine-ring" }));
       g.append(svgEl("path", { d: starPath(0, -r - .5, .28), fill: "#fff6dc", stroke: "#000", "stroke-width": .03 }));
     }
     if (labels) {
-      const t = svgEl("text", { y: r + .55, "text-anchor": "middle", "font-size": .42, fill: "#f0d495", class: "idx" });
+      const t = svgEl("text", { y: r + .62, "text-anchor": "middle", "font-size": .36, fill: "#f0d495", class: "idx" });
       t.textContent = c.index; g.append(t);
     }
     g.addEventListener("mouseenter", e => showTip(c, e));
@@ -1225,7 +1364,7 @@ function hideTip() { $("#tooltip").hidden = true; }
 function zoom(f, cx, cy) {
   const v = S.vb; if (!v) return;
   cx ??= v.x + v.w / 2; cy ??= v.y + v.h / 2;
-  const nw = Math.min(S.home.w * 3, Math.max(4, v.w * f)); const k = nw / v.w;
+  const nw = Math.min(S.home.w * 3, Math.max(2.5, v.w * f)); const k = nw / v.w;
   S.vb = { x: cx - (cx - v.x) * k, y: cy - (cy - v.y) * k, w: nw, h: v.h * k };
   applyVB();
 }
@@ -1459,17 +1598,11 @@ function initUI() {
     if (S.query && hits.length === 1) select(hits[0].index, true);
   });
 
-  for (const id of ["optFront", "optTerritory", "optProvinces", "optLabels"]) {
+  for (const id of ["optFront", "optTerritory", "optProvinces", "optLabels", "optLandmarks"]) {
     const el = $("#" + id);
     const saved = localStorage.getItem("cw." + id); if (saved != null) el.checked = saved === "1";
     el.addEventListener("change", () => { localStorage.setItem("cw." + id, el.checked ? "1" : "0"); renderMap(); });
   }
-  const flip = $("#optFlipY");
-  if (localStorage.getItem("cw.optFlipY2") != null) flip.checked = localStorage.getItem("cw.optFlipY2") === "1";
-  flip.addEventListener("change", () => {
-    localStorage.setItem("cw.optFlipY2", flip.checked ? "1" : "0");
-    S.bounds = null; computeBounds(); buildTerritory(); renderMap();
-  });
 
 
   $("#srcInfo").innerHTML = S.serverMode
