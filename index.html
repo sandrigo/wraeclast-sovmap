@@ -229,11 +229,36 @@ select.input{appearance:none;background-image:linear-gradient(45deg,transparent 
 .row2{display:flex;gap:8px}
 .row2 > *{flex:1}
 
+.about p{font-size:13px;color:var(--muted);margin:0 0 6px;line-height:1.45}
+.about a{color:var(--gold)}
+
 @media (max-width:1200px){
   body{overflow:auto}
-  .layout{grid-template-columns:1fr;height:auto}
-  .mapwrap{height:70vh}
+  .topbar{height:auto;min-height:56px;flex-wrap:wrap;padding:8px 12px;gap:6px 14px}
+  .layout{grid-template-columns:1fr;height:auto;padding:8px;gap:10px}
+  .mapwrap{height:72vh;order:-1}
+  .col.left{order:1}
   .col{overflow:visible}
+  .tabbody{max-height:60vh}
+}
+@media (max-width:700px){
+  h1{font-size:18px;letter-spacing:.05em}
+  .sub{font-size:10px;letter-spacing:.1em}
+  .sigil{width:26px;height:26px}
+  .brand{gap:8px}
+  .status{width:100%;justify-content:flex-start;font-size:13px;gap:6px 8px}
+  .status .sep{display:none}
+  #refreshBtn{margin-left:auto}
+  .mapwrap{height:66vh}
+  .modebar{right:52px;overflow-x:auto;scrollbar-width:none}
+  .modebar button{padding:7px 8px;font-size:10px;letter-spacing:.05em;white-space:nowrap}
+  .scale{top:44px;width:170px;font-size:11px}
+  .compass,.legend{display:none}
+  .timeline{gap:6px;padding:5px 6px}
+  .tl-count,#tlSpeed{display:none}
+  .tl-time{min-width:0;font-size:11px}
+  .tab{font-size:11px;letter-spacing:.03em}
+  .maptools .btn{width:38px;height:38px}
 }
 </style>
 </head>
@@ -315,6 +340,15 @@ select.input{appearance:none;background-image:linear-gradient(45deg,transparent 
         <div id="drop" class="drop">Drop an API JSON file here or click</div>
         <input id="file" type="file" accept=".json,application/json" hidden>
       </details>
+    </section>
+
+    <section class="panel about">
+      <h2>About</h2>
+      <p>Wraeclast SovMap is an unofficial, fan-made tool. It is not affiliated with, endorsed, sponsored
+        or approved by Grinding Gear Games.</p>
+      <p>Path of Exile, Wraeclast and all related names, logos and artwork are trademarks or property of
+        Grinding Gear Games. Castle data comes from the public Conquerors of Wraeclast API and may be delayed
+        or incomplete. Scores in the War Room are estimates, not game rules.</p>
     </section>
   </aside>
 
@@ -1200,12 +1234,28 @@ function toSvg(e) {
 function initPanZoom() {
   const svg = $("#map");
   svg.addEventListener("wheel", e => { e.preventDefault(); const p = toSvg(e); zoom(e.deltaY > 0 ? 1.15 : 1 / 1.15, p.x, p.y); }, { passive: false });
-  let start = null;
+  let start = null, pinch = null;
+  const touches = new Map();
+  const tdist = () => { const [a, b] = [...touches.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
   svg.addEventListener("pointerdown", e => {
+    touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (touches.size === 2 && S.vb) {          // two fingers → pinch zoom
+      const [a, b] = [...touches.values()];
+      pinch = { d: tdist(), vb: { ...S.vb }, mid: toSvg({ clientX: (a.x + b.x) / 2, clientY: (a.y + b.y) / 2 }) };
+      start = null; S.dragMoved = true; return;
+    }
     if (e.button !== 0 || !S.vb) return;
     start = { x: e.clientX, y: e.clientY, vb: { ...S.vb } }; S.dragMoved = false;
   });
+  const endTouch = e => { touches.delete(e.pointerId); if (touches.size < 2) pinch = null; };
+  window.addEventListener("pointerup", endTouch);
+  window.addEventListener("pointercancel", endTouch);
   window.addEventListener("pointermove", e => {
+    if (touches.has(e.pointerId)) touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pinch && touches.size === 2) {
+      S.vb = { ...pinch.vb }; zoom(pinch.d / Math.max(1, tdist()), pinch.mid.x, pinch.mid.y); hideTip();
+      return;
+    }
     if (!start) return;
     const dx = e.clientX - start.x, dy = e.clientY - start.y;
     if (!S.dragMoved && Math.hypot(dx, dy) < 4) return;

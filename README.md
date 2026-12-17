@@ -40,3 +40,9 @@ Only Python 3 is required, no packages. The local server also records in the bac
 Known flag names so far: `UnderAttack`. Anything containing "blood"/"moon" is treated as Blood Moon.
 
 Block coordinates are atlas positions, not geography. The Wraeclast map underlay is decorative only.
+
+## Disclaimer
+
+Wraeclast SovMap is an unofficial, fan-made tool. It is not affiliated with, endorsed, sponsored or approved by
+Grinding Gear Games. Path of Exile, Wraeclast and all related names, logos and artwork are trademarks or property
+of Grinding Gear Games. Castle data comes from the public Conquerors of Wraeclast API and may be delayed or incomplete.
