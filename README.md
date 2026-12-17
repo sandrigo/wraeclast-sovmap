@@ -3,11 +3,13 @@
 Live sovereignty map for the Path of Exile 2 league **Conquerors of Wraeclast**, built on the public castle API
 (`https://web.poecdn.com/api/endgame-castles/Conquerors%20of%20Wraeclast`).
 
+Made by **eps0r#4304**: feedback and ideas welcome in game.
+
 ## Deploy on Vercel
 
 Import this repository in Vercel, no settings needed (no build step, framework preset "Other").
 
-* `index.html` is the whole app (HTML, CSS, JS, embedded map image)
+* `index.html` is the whole app (HTML, CSS, JS)
 * `api/castles.js` is a serverless proxy for the API (the API sends no CORS headers); the CDN caches it for 10 s
 * On Vercel, history, replay frames and the event log are stored in each visitor's browser (localStorage)
   and only grow while the page is open
@@ -39,7 +41,7 @@ Only Python 3 is required, no packages. The local server also records in the bac
 
 Known flag names so far: `UnderAttack`. Anything containing "blood"/"moon" is treated as Blood Moon.
 
-Block coordinates are atlas positions, not geography. The Wraeclast map underlay is decorative only.
+Block coordinates are atlas positions, not geography.
 
 ## Disclaimer
 
