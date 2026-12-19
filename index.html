@@ -1164,7 +1164,13 @@ const LANDMARKS = [
   { id: "willow", name: "The Withered Willow", color: "#c9b8ff", at: [3.49, 4.52], label: "l" },
   { id: "caer", name: "Caer Tarth", color: "#8fd3ff", at: [3.12, 4.78], label: "l" },
 ];
-const lmPt = ([x, y]) => pos({ block_x: x, block_y: y });
+// The offsets were measured on screen, starting at Valako Manor. With Flip Y on, keep that screen layout
+// around Valako (Well of Souls stays straight below it) instead of mirroring the landmarks with the castles.
+const LM_ANCHOR = { block_x: 4, block_y: 2 };
+const lmPt = ([x, y]) => {
+  const a = pos(LM_ANCHOR);
+  return { x: a.x + (x - LM_ANCHOR.block_x), y: a.y + (y - LM_ANCHOR.block_y) };
+};
 
 /* Landmarks are drawn at a fixed size on screen. Ones that would sit closer than LM_MERGE px are merged
    into a numbered cluster; clicking it zooms in until they separate. Labels are placed so they never
