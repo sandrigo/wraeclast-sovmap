@@ -1174,9 +1174,24 @@ const LANDMARKS = [
 // around Valako (Well of Souls stays straight below it) instead of mirroring the landmarks with the castles.
 // Likewise the MAP_ROT rotation is not applied to the landmark offsets: only Valako's position moves.
 const LM_ANCHOR = { block_x: 4, block_y: 2 };
+// Scale of the landmark layout: chosen so that castle #92 (block −5,0) is as far from Caer Tarth as
+// Valako Manor (#18) is from the Well of Souls (both seen roughly the same in game).
+// Solves |A + s·oC − Q| = s·|oW| for s (A = Valako, Q = #92, oW/oC = Well/Caer offsets from Valako).
+const LM_REF = { block_x: -5, block_y: 0 };
+function lmScale() {
+  const a = pos(LM_ANCHOR), q = pos(LM_REF), off = id => {
+    const [x, y] = LANDMARKS.find(L => L.id === id).at; return { x: x - LM_ANCHOR.block_x, y: y - LM_ANCHOR.block_y };
+  };
+  const w = off("abyss"), c = off("caer"), dx = a.x - q.x, dy = a.y - q.y;
+  const A = c.x * c.x + c.y * c.y - w.x * w.x - w.y * w.y, B = 2 * (dx * c.x + dy * c.y), C = dx * dx + dy * dy;
+  const disc = B * B - 4 * A * C;
+  if (disc < 0 || !A) return 1;
+  const r = [(-B - Math.sqrt(disc)) / (2 * A), (-B + Math.sqrt(disc)) / (2 * A)].filter(v => v > 0);
+  return r.length ? Math.min(...r) : 1;
+}
 const lmPt = ([x, y]) => {
-  const a = pos(LM_ANCHOR);
-  return { x: a.x + (x - LM_ANCHOR.block_x), y: a.y + (y - LM_ANCHOR.block_y) };
+  const a = pos(LM_ANCHOR), k = lmScale();
+  return { x: a.x + k * (x - LM_ANCHOR.block_x), y: a.y + k * (y - LM_ANCHOR.block_y) };
 };
 
 /* Landmarks are drawn at a fixed size on screen. Ones that would sit closer than LM_MERGE px are merged
