@@ -951,7 +951,13 @@ async function loadServerExtras() {
    Map geometry
    ====================================================================== */
 const flipY = () => $("#optFlipY").checked;
-const pos = c => ({ x: c.block_x, y: flipY() ? -c.block_y : c.block_y });
+// The whole castle map is turned MAP_ROT degrees counter-clockwise on screen (labels stay upright,
+// because everything is placed from these coordinates rather than rotating the SVG).
+const MAP_ROT = 45, ROT_C = Math.cos(MAP_ROT * Math.PI / 180), ROT_S = Math.sin(MAP_ROT * Math.PI / 180);
+const pos = c => {
+  const x = c.block_x, y = flipY() ? -c.block_y : c.block_y;
+  return { x: x * ROT_C + y * ROT_S, y: -x * ROT_S + y * ROT_C };   // SVG y points down → this is CCW
+};
 const CASTLE_R = 0.34;      // every castle the same size; commanders show as a meter below it
 const CMD_PIPS = 5;
 /* 0..CMD_PIPS filled pips, log scale against the strongest castle (any commander → at least one pip) */
@@ -1166,6 +1172,7 @@ const LANDMARKS = [
 ];
 // The offsets were measured on screen, starting at Valako Manor. With Flip Y on, keep that screen layout
 // around Valako (Well of Souls stays straight below it) instead of mirroring the landmarks with the castles.
+// Likewise the MAP_ROT rotation is not applied to the landmark offsets: only Valako's position moves.
 const LM_ANCHOR = { block_x: 4, block_y: 2 };
 const lmPt = ([x, y]) => {
   const a = pos(LM_ANCHOR);
