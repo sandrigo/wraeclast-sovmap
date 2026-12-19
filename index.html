@@ -344,6 +344,7 @@ select.input{appearance:none;background-image:linear-gradient(45deg,transparent 
       <label class="check"><input type="checkbox" id="optProvinces" checked> Show province lines</label>
       <label class="check"><input type="checkbox" id="optFront" checked> Highlight front lines</label>
       <label class="check"><input type="checkbox" id="optLabels"> Show castle numbers</label>
+      <label class="check"><input type="checkbox" id="optFlipY" checked> Flip Y axis</label>
       <label class="check"><input type="checkbox" id="optLandmarks" checked> Show landmarks (Ziggurat, Well of Souls, …) <span class="exp">experimental</span></label>
       <div class="hint">API coordinates are coarse atlas blocks; layout roughly follows the in-game map.</div>
 
@@ -949,7 +950,8 @@ async function loadServerExtras() {
 /* ======================================================================
    Map geometry
    ====================================================================== */
-const pos = c => ({ x: c.block_x, y: c.block_y });   // block_y grows downwards, like the in-game map
+const flipY = () => $("#optFlipY").checked;
+const pos = c => ({ x: c.block_x, y: flipY() ? -c.block_y : c.block_y });
 const CASTLE_R = 0.34;      // every castle the same size; commanders show as a meter below it
 const CMD_PIPS = 5;
 /* 0..CMD_PIPS filled pips, log scale against the strongest castle (any commander → at least one pip) */
@@ -1603,7 +1605,12 @@ function initUI() {
     const saved = localStorage.getItem("cw." + id); if (saved != null) el.checked = saved === "1";
     el.addEventListener("change", () => { localStorage.setItem("cw." + id, el.checked ? "1" : "0"); renderMap(); });
   }
-
+  const flip = $("#optFlipY");
+  if (localStorage.getItem("cw.optFlipY3") != null) flip.checked = localStorage.getItem("cw.optFlipY3") === "1";
+  flip.addEventListener("change", () => {
+    localStorage.setItem("cw.optFlipY3", flip.checked ? "1" : "0");
+    S.bounds = null; computeBounds(); buildTerritory(); renderMap();
+  });
 
   $("#srcInfo").innerHTML = S.serverMode
     ? "Loaded through the server proxy: live data without CORS issues."
